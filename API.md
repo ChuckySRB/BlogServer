@@ -47,9 +47,9 @@ Returned by `GET /api/blogs` and embedded in the full blog payload.
 Field notes:
 - `slug` — URL-friendly id; use it in the detail endpoint.
 - `date_posted` — ISO date (`YYYY-MM-DD`).
-- `head_image` — path **relative to the blog's folder**. To display it
-  the frontend will eventually hit a static image endpoint (not in MVP);
-  for now treat it as an opaque string.
+- `head_image` — path **relative to the blog's `images/` folder root**,
+  e.g. `images/hero.webp`. To turn it into a browser-loadable URL,
+  prepend `{API_BASE}/api/blogs/{slug}/` — see the image endpoint below.
 - `tags`, `app_hooks`, `languages` — always sorted alphabetically.
 - `translated_by_ai` — per-language boolean map. A language may be
   missing entirely if the post isn't available in that language.
@@ -200,6 +200,68 @@ This mirrors the **conditional-fetching pattern** called out in
 
 ---
 
+### `GET /api/blogs/<slug>/images/<path:filename>`
+
+Serve a static image file out of the blog's `images/` folder on disk.
+
+**Path parameters**:
+- `slug` — the blog's URL-friendly id.
+- `filename` — path relative to the blog's `images/` directory (e.g. `hero.webp` or `nested/diagram.png`).
+
+**Response**: `200 OK` with the raw image bytes. `Content-Type` is
+inferred from the file extension (`webp`, `avif`, `svg`, `png`, `jpg`,
+`gif`, ... all resolve correctly). `Cache-Control: public, max-age=3600`
+is set so browsers cache images for an hour.
+
+**Errors**:
+- `404` — blog not found, no `images/` folder, file missing, or any
+  attempt to escape the images folder via `..`. The endpoint uses
+  `send_from_directory` under the hood, which sanitizes paths via
+  `werkzeug.security.safe_join`.
+
+**Frontend usage pattern**:
+
+The API returns paths like `"images/hero.webp"` in both `head_image`
+and in the normalized markdown (`![](images/hero.webp)`). To turn them
+into browser-loadable URLs, prepend the base + the blog slug:
+
+```ts
+function imageUrl(slug: string, relativePath: string): string {
+  return `${API_BASE}/api/blogs/${encodeURIComponent(slug)}/${relativePath}`;
+}
+```
+
+So `images/hero.webp` for the blog `my-first-blog` becomes:
+`http://localhost:5000/api/blogs/my-first-blog/images/hero.webp`
+
+For the markdown body, walk the rendered HTML (or AST) and rewrite
+every `<img src="images/...">` with the same transform. Most markdown
+libraries let you hook into image rendering — e.g. with `marked`:
+
+```ts
+const renderer = new marked.Renderer();
+renderer.image = (href, title, text) => {
+  const rewritten = href.startsWith('images/')
+    ? imageUrl(currentSlug, href)
+    : href;
+  return `<img src="${rewritten}" alt="${text}" title="${title ?? ''}">`;
+};
+```
+
+**Example**:
+```http
+GET /api/blogs/sample-blog/images/hero.webp HTTP/1.1
+
+HTTP/1.1 200 OK
+Content-Type: image/webp
+Cache-Control: public, max-age=3600
+Content-Length: 189282
+
+<binary image data>
+```
+
+---
+
 ### `POST /api/blogs/sync`
 
 Rescan the content directory on disk and reconcile the database.
@@ -284,11 +346,6 @@ translated_by_ai:
 
 Deferred to a later iteration (do not code against these):
 
-- **Static image endpoint** — right now `head_image` and embedded
-  `![](images/...)` references are path strings only. The server does
-  not serve the image bytes yet. Frontends that need images should
-  either wait for this, or mount the same content directory as static
-  files.
 - **GitHub webhook** on `/api/blogs/sync` — the endpoint exists, but it
   expects a token, not a GitHub signature. Webhook wiring comes later.
 - **RSS feed** (`/api/feed.rss`).
@@ -303,5 +360,9 @@ Deferred to a later iteration (do not code against these):
 - List page → `GET /api/blogs?lang=en` (cache with ETag).
 - Detail page → `GET /api/blogs/<slug>?lang=en`, render `content_md`
   with your markdown library of choice (`marked`, `markdown-it`, etc.).
+- For any image path (`head_image` or `![](images/...)` inside
+  `content_md`), prepend `{API_BASE}/api/blogs/{slug}/` to build the
+  URL. Hook into your markdown renderer's image callback to do this
+  rewrite in one place.
 - Periodically refresh view counts via `GET /api/blogs/views`.
 - Never call `POST /api/blogs/sync` from the public frontend.

@@ -99,6 +99,59 @@ def test_sync_requires_token(client):
     assert resp.status_code == 401
 
 
+def test_get_blog_image_returns_bytes(client):
+    resp = client.get("/api/blogs/sample-blog/images/hero.webp")
+    assert resp.status_code == 200
+    # Fixture contents are "fake-image-bytes\n" — just confirm we got them.
+    assert b"fake-image-bytes" in resp.data
+    # send_from_directory infers the content-type from the extension.
+    assert "image/webp" in resp.headers.get("Content-Type", "")
+
+
+def test_get_blog_image_404_unknown_slug(client):
+    resp = client.get("/api/blogs/does-not-exist/images/hero.webp")
+    assert resp.status_code == 404
+
+
+def test_get_blog_image_404_unknown_file(client):
+    resp = client.get("/api/blogs/sample-blog/images/missing.png")
+    assert resp.status_code == 404
+
+
+def test_get_blog_image_rejects_path_traversal(client):
+    # ..%2F => ../ — try to escape the images folder into the blog root
+    # and grab en.md. send_from_directory's safe_join must reject it.
+    resp = client.get("/api/blogs/sample-blog/images/..%2Fen.md")
+    assert resp.status_code == 404
+
+
+def test_get_blog_image_works_when_slug_differs_from_folder(client, content_dir: Path):
+    """Custom slug in frontmatter must still resolve images via folder_name."""
+    new_dir = content_dir / "weird-folder-name"
+    (new_dir / "images").mkdir(parents=True)
+    (new_dir / "images" / "pic.webp").write_bytes(b"custom-slug-image")
+    (new_dir / "meta.yml").write_text(
+        "slug: my-custom-slug\n"
+        "date_posted: 2026-04-13\n"
+        "head_image: images/pic.webp\n"
+        "tags: [demo]\n"
+        "app_hooks: [main-blog]\n"
+        "title:\n  en: \"Custom Slug\"\n"
+        "description:\n  en: \"Slug does not match folder\"\n"
+        "translated_by_ai:\n  en: false\n",
+        encoding="utf-8",
+    )
+    (new_dir / "en.md").write_text("# Custom\n", encoding="utf-8")
+
+    sync = client.post("/api/blogs/sync", headers={"X-Sync-Token": "test-token"})
+    assert sync.status_code == 200
+    assert sync.get_json()["added"] == 1
+
+    resp = client.get("/api/blogs/my-custom-slug/images/pic.webp")
+    assert resp.status_code == 200
+    assert resp.data == b"custom-slug-image"
+
+
 def test_sync_picks_up_new_blog(client, content_dir: Path):
     new_dir = content_dir / "fresh-post"
     new_dir.mkdir()

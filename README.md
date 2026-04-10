@@ -63,12 +63,13 @@ pytest
 
 ## API
 
-| Method | Path                              | Notes                             |
-| ------ | --------------------------------- | --------------------------------- |
-| GET    | `/api/blogs?app_hook=&tag=&lang=` | list of blog shorts, ETag         |
-| GET    | `/api/blogs/<slug>?lang=`         | full blog, increments view count  |
-| GET    | `/api/blogs/views`                | `{slug: view_count}`, ETag        |
-| POST   | `/api/blogs/sync`                 | rescan content dir; `X-Sync-Token`|
+| Method | Path                                     | Notes                              |
+| ------ | ---------------------------------------- | ---------------------------------- |
+| GET    | `/api/blogs?app_hook=&tag=&lang=`        | list of blog shorts, ETag          |
+| GET    | `/api/blogs/<slug>?lang=`                | full blog, increments view count   |
+| GET    | `/api/blogs/views`                       | `{slug: view_count}`, ETag         |
+| GET    | `/api/blogs/<slug>/images/<path>`        | serve static image bytes           |
+| POST   | `/api/blogs/sync`                        | rescan content dir; `X-Sync-Token` |
 
 ## Docker
 

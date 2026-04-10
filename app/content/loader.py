@@ -89,6 +89,7 @@ def _upsert_blog(session: Session, blog_dir: Path, existing: Blog | None) -> str
     if existing is None:
         blog = Blog(
             slug=meta.slug,
+            folder_name=blog_dir.name,
             date_posted=meta.date_posted,
             date_updated=date_updated,
             head_image=meta.head_image,
@@ -99,6 +100,7 @@ def _upsert_blog(session: Session, blog_dir: Path, existing: Blog | None) -> str
         action = "added"
     else:
         blog = existing
+        blog.folder_name = blog_dir.name
         blog.date_posted = meta.date_posted
         blog.date_updated = date_updated
         blog.head_image = meta.head_image

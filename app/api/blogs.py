@@ -2,15 +2,25 @@
 
 from __future__ import annotations
 
+import mimetypes
+from pathlib import Path
 from typing import Any
 
-from flask import Blueprint, abort, current_app, jsonify, request
+from flask import Blueprint, abort, current_app, jsonify, request, send_from_directory
 from sqlalchemy import select
 
 from app import db
 from app.caching import compute_etag, etag
 from app.content import loader
 from app.models import Blog, BlogAppHook, BlogTag, BlogTranslation
+
+# Ensure common web image types resolve correctly on every platform.
+# The stdlib mimetypes DB on Windows is missing webp and avif by default,
+# which would otherwise cause Content-Type: application/octet-stream and
+# break inline rendering in browsers.
+mimetypes.add_type("image/webp", ".webp")
+mimetypes.add_type("image/avif", ".avif")
+mimetypes.add_type("image/svg+xml", ".svg")
 
 bp = Blueprint("blogs", __name__)
 
@@ -118,6 +128,28 @@ def get_blog(slug: str):
     session.commit()
 
     return jsonify(_blog_full(blog, tr))
+
+
+@bp.get("/blogs/<slug>/images/<path:filename>")
+def get_blog_image(slug: str, filename: str):
+    """Serve a static image file from a blog's images/ folder.
+
+    Path traversal is prevented by ``send_from_directory``, which uses
+    ``werkzeug.security.safe_join`` under the hood: any ``..`` segment
+    or absolute path escape resolves to a 404.
+    """
+    session = db.get_session()
+    blog = session.scalar(select(Blog).where(Blog.slug == slug))
+    if blog is None:
+        abort(404, description=f"blog not found: {slug}")
+
+    content_dir = Path(current_app.config["CONTENT_DIR"]).resolve()
+    images_dir = content_dir / blog.folder_name / "images"
+    if not images_dir.is_dir():
+        abort(404, description=f"no images folder for blog: {slug}")
+
+    # max_age=3600: images rarely change; let browsers cache for an hour.
+    return send_from_directory(images_dir, filename, max_age=3600)
 
 
 @bp.post("/blogs/sync")

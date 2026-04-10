@@ -24,6 +24,10 @@ class Blog(Base):
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=True)
     slug: Mapped[str] = mapped_column(String(255), unique=True, index=True, nullable=False)
+    # On-disk folder name under CONTENT_DIR. Usually equal to slug, but can
+    # differ when the author sets a custom slug: in frontmatter. Needed by
+    # the image endpoint to locate the folder.
+    folder_name: Mapped[str] = mapped_column(String(512), nullable=False)
     date_posted: Mapped[date] = mapped_column(Date, nullable=False)
     date_updated: Mapped[datetime] = mapped_column(DateTime, nullable=False)
     head_image: Mapped[str | None] = mapped_column(String(512), nullable=True)
