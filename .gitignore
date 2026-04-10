@@ -1,3 +1,5 @@
+.env
+data/
 .venv/
 .claude/
 __pycache__/
