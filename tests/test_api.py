@@ -37,41 +37,55 @@ def test_list_blogs_304_on_matching_etag(client):
     assert second.data == b""
 
 
-def test_get_blog_increments_view_count(client):
-    first = client.get("/api/blogs/sample-blog?lang=en")
-    assert first.status_code == 200
-    payload = first.get_json()
-    assert payload["slug"] == "sample-blog"
-    assert payload["title"] == "Sample Blog"
-    assert "content_md" in payload
-    assert "![](images/hero.webp)" in payload["content_md"]
-    assert payload["view_count"] == 1
-
-    second = client.get("/api/blogs/sample-blog?lang=en")
-    assert second.get_json()["view_count"] == 2
-
-
-def test_get_blog_defaults_to_english(client):
+def test_get_blog_returns_all_translations(client):
     resp = client.get("/api/blogs/sample-blog")
     assert resp.status_code == 200
-    assert resp.get_json()["lang"] == "en"
+    payload = resp.get_json()
+
+    assert payload["slug"] == "sample-blog"
+    assert set(payload["languages"]) == {"en", "sr"}
+    # Top-level lang/title/description/content_md are gone — everything
+    # per-language lives under translations.
+    assert "title" not in payload
+    assert "description" not in payload
+    assert "content_md" not in payload
+    assert "lang" not in payload
+
+    translations = payload["translations"]
+    assert set(translations.keys()) == {"en", "sr"}
+
+    en = translations["en"]
+    assert en["title"] == "Sample Blog"
+    assert en["translated_by_ai"] is False
+    assert en["md_path"] == "en.md"
+    assert "![](images/hero.webp)" in en["content_md"]
+
+    sr = translations["sr"]
+    assert sr["title"] == "Пример блога"
+    assert sr["translated_by_ai"] is True
+    assert sr["md_path"] == "sr.md"
+    assert "![](images/hero.webp)" in sr["content_md"]
 
 
-def test_get_blog_returns_serbian_when_requested(client):
+def test_get_blog_increments_view_count_once_per_call(client):
+    first = client.get("/api/blogs/sample-blog")
+    assert first.get_json()["view_count"] == 1
+    second = client.get("/api/blogs/sample-blog")
+    assert second.get_json()["view_count"] == 2
+    third = client.get("/api/blogs/sample-blog")
+    assert third.get_json()["view_count"] == 3
+
+
+def test_get_blog_ignores_legacy_lang_query_param(client):
+    # ?lang= used to matter; now it's silently ignored. Make sure
+    # passing it doesn't break anything — still returns both languages.
     resp = client.get("/api/blogs/sample-blog?lang=sr")
     assert resp.status_code == 200
-    data = resp.get_json()
-    assert data["lang"] == "sr"
-    assert data["title"] == "Пример блога"
+    assert set(resp.get_json()["translations"].keys()) == {"en", "sr"}
 
 
 def test_get_blog_404_for_unknown_slug(client):
     resp = client.get("/api/blogs/nope")
-    assert resp.status_code == 404
-
-
-def test_get_blog_404_for_unknown_lang(client):
-    resp = client.get("/api/blogs/sample-blog?lang=de")
     assert resp.status_code == 404
 
 
