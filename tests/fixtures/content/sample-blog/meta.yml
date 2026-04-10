@@ -1,0 +1,14 @@
+slug: sample-blog
+date_posted: 2026-04-10
+head_image: images/hero.webp
+tags: [ai, python]
+app_hooks: [main-blog, portfolio]
+title:
+  en: "Sample Blog"
+  sr: "Пример блога"
+description:
+  en: "A sample blog used in tests."
+  sr: "Пример блога који се користи у тестовима."
+translated_by_ai:
+  en: false
+  sr: true
